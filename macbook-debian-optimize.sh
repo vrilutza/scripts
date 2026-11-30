@@ -33,9 +33,11 @@
 #       (network-manager il are in relatii).   [revert: systemctl enable --now]
 #    7. fwupd mask + timer off — LVFS nu are firmware pt. Mac 2017.
 #                    [revert: systemctl unmask fwupd; enable fwupd-refresh.timer]
-#    8. CUPS on-demand REAL: disable cups.service + cups-browsed + cups.path;
-#       ramane DOAR cups.socket -> printarea porneste automat cand chiar
-#       printezi. (cups.path pornea cupsd la FIECARE boot: fisierul-semnal
+#    8. CUPS on-demand: disable cups.service + cups-browsed + cups.path;
+#       ramane activat DOAR cups.socket -> CUPS porneste prin socket cand o
+#       componenta il solicita. In GNOME poate porni automat dupa logare
+#       (vazut la fiecare boot, 27-30 nov 2026; cauza exacta neconfirmata).
+#       (cups.path pornea cupsd la FIECARE boot: fisierul-semnal
 #       /var/cache/cups/org.cups.cupsd persista pe disc intre reporniri —
 #       vazut pe viu la boot-ul din 13 iul.)
 #                    [revert: systemctl enable --now cups cups-browsed cups.path]
@@ -380,7 +382,8 @@ if ! systemctl is-active --quiet cups.socket; then
     sudo systemctl start cups.socket || warn "Nu am putut porni cups.socket."
     ok "cups.socket repornit (asculta pentru printare on-demand)."
 fi
-ok "doar cups.socket ramane activ (printare on-demand reala, zero pierdere)."
+ok "la boot ramane activat doar cups.socket; CUPS porneste prin socket cand o componenta il solicita."
+info "In GNOME, CUPS poate porni automat dupa logare (cauza exacta neconfirmata)."
 
 # =============================================================================
 # PASUL 9-12 — marunte, toate cu risc zero verificat
