@@ -357,7 +357,7 @@ included — nothing here affects stability. Idempotent, safe to re-run.
 
 | Step | What | Gain | Revert |
 |---|---|---|---|
-| 1 | Docker on-demand: `docker.service` + `containerd` disabled, `docker.socket` stays — daemon + containerd + dev stacks start at the **first `docker` command** (drop-in `Wants=containerd`, since the stock unit only orders `After=` it); orphaned `csmbraila_db` stopped | ~770 MB + 3.2s | `systemctl enable docker containerd` |
+| 1 | System (rootful) Docker stopped and disabled: `docker.socket`, `docker.service`, `containerd`. Docker runs **rootless**, started by hand (`systemctl --user start docker`), and the step leaves it alone. If the system daemon is running with containers up, the script stops instead of interrupting them | ~770 MB + 3.2s | `systemctl enable --now docker.socket` |
 | 2 | `NetworkManager-wait-online` off (nothing needs network-online at boot after steps 1/4/8) | 3.6s | `systemctl enable` it back |
 | 3 | Plymouth removed + `quiet` dropped from GRUB — service messages visible at boot instead of a splash | ~4s wait | `apt install plymouth` |
 | 4 | `gnome-software` masked (user unit) — **not** apt-removed, which would drag the `gnome`/`gnome-core` metapackages away; updates via `apt` | ~30 MB | `systemctl --user unmask` |
@@ -376,7 +376,7 @@ Deliberately untouched (in active use): `bluetooth` + `mpris-proxy` (Apple/Sony 
 mouse), `avahi-daemon` (SSH/`.local` to a second PC), `gvfs-mtp`/`gphoto2` (Samsung phone over USB),
 `bolt`/`udisks2` (needed, and parallel to the boot critical path anyway).
 
-Options at the top of the script: `OPT_DOCKER=0` skips step 1 (keep dev stacks up right after boot),
+Options at the top of the script: `OPT_DOCKER=0` skips step 1 (system Docker is left as it is),
 `OPT_LOCALSEARCH=0` skips step 5 (keep file search), `OPT_EDS=0` skips step 13 (keep Shell calendar
 events). Without Docker installed, step 1 is skipped on its own. Run it, then `sudo reboot`; measure with `systemd-analyze && free -h`.
 

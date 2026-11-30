@@ -14,10 +14,11 @@
 #  pasii 13-16 mai elibereaza ~280 MB din sesiunea grafica.
 #
 #  Ce face (si cum se anuleaza fiecare):
-#    1. Docker on-demand: disable docker.service, ramane docker.socket ->
-#       daemonul + containerele (restart=always/unless-stopped) pornesc automat
-#       la PRIMA comanda docker. Orfanul csmbraila_db (web-ul lui e oprit din
-#       mai 2026): restart=no + stop.        [revert: systemctl enable docker]
+#    1. Docker-ul de sistem (rootful) oprit si dezactivat: docker.socket,
+#       docker.service, containerd.service. Docker se foloseste rootless,
+#       pornit de mana (systemctl --user start docker); pasul nu-l atinge.
+#       Daca Docker-ul de sistem ruleaza cu containere pornite, scriptul se
+#       opreste fara sa le intrerupa.  [revert: systemctl enable --now docker.socket]
 #    2. NetworkManager-wait-online off — 3.6s de pe drumul critic al bootului.
 #                    [revert: systemctl enable NetworkManager-wait-online]
 #    3. Plymouth sters + 'quiet'/'splash' scoase din GRUB -> vezi serviciile
@@ -79,7 +80,7 @@
 #  (telefon Samsung pe USB), bolt/udisks2 (necesare, oricum in paralel la boot).
 #
 #  Optiuni (schimba in 0 ca sa sari peste pasul respectiv):
-#    OPT_DOCKER=1       — pasul 1 (site-urile dev nu mai sunt up imediat la boot);
+#    OPT_DOCKER=1       — pasul 1 (Docker-ul de sistem ramane oprit);
 #                         fara Docker instalat, pasul 1 se sare singur
 #    OPT_LOCALSEARCH=1  — pasul 5 (cautarea in Files devine limitata)
 #    OPT_EDS=1          — pasul 13 (calendarul din Shell nu mai arata evenimente)
@@ -178,71 +179,81 @@ user_mask() {  # $1=unit (user)
     fi
 }
 
+# Docker-ul de sistem (rootful). Socket-ul e primul: oprit dupa serviciu, l-ar putea reporni.
+DOCKER_SISTEM_UNITATI="docker.socket docker.service containerd.service"
+
+# 0 daca unitatea de sistem $1 nu ruleaza si nu porneste la boot (sau nu exista). Pentru o unitate
+# lipsa, is-enabled scrie "not-found" (systemd 262; versiunile vechi nu scriu nimic).
+docker_sistem_unitate_oprita() {
+    case "$(systemctl is-enabled "$1" 2>/dev/null)" in
+        ""|not-found|disabled|masked) ;;
+        *) return 1 ;;
+    esac
+    case "$(systemctl is-active "$1" 2>/dev/null)" in
+        ""|inactive|failed) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
+# Opreste si dezactiveaza Docker-ul de sistem; Docker-ul rootless (unitatea --user) nu se atinge.
+# Containerele se cauta doar daca daemonul de sistem ruleaza deja: o comanda docker catre
+# socket-ul de sistem l-ar porni. Cu containere pornite, scriptul se opreste fara sa opreasca nimic.
+docker_sistem_opreste() {
+    local u pornite
+    if systemctl is-active --quiet docker.service; then
+        pornite=$(sudo docker --host unix:///var/run/docker.sock ps --quiet) \
+            || fail "Docker-ul de sistem ruleaza, dar nu pot afla ce containere are; nu opresc nimic."
+        if [ -n "$pornite" ]; then
+            warn "Docker-ul de sistem are containere pornite:"
+            sudo docker --host unix:///var/run/docker.sock ps --format '      {{.Names}} ({{.Image}})'
+            fail "Nu opresc Docker-ul de sistem cu containere pornite. Opreste-le (sau muta-le pe rootless), apoi reia."
+        fi
+    fi
+    for u in $DOCKER_SISTEM_UNITATI; do
+        if docker_sistem_unitate_oprita "$u"; then
+            ok "$u: oprit si dezactivat (sau inexistent)."
+            continue
+        fi
+        sudo systemctl disable --now "$u" || fail "Nu am putut opri si dezactiva $u."
+        docker_sistem_unitate_oprita "$u" || fail "$u ruleaza sau porneste la boot si dupa 'disable --now'."
+        ok "$u oprit si dezactivat."
+    done
+}
+
+# Verificarea finala: fiecare unitate de sistem Docker, oprita si dezactivata (doar citeste).
+docker_sistem_verifica() {
+    local u
+    for u in $DOCKER_SISTEM_UNITATI; do
+        if docker_sistem_unitate_oprita "$u"; then
+            ok "$u oprit si dezactivat (sau inexistent)"
+        else
+            warn "$u = $(systemctl is-active "$u" 2>/dev/null), $(systemctl is-enabled "$u" 2>/dev/null) (asteptat: oprit si dezactivat)"
+        fi
+    done
+}
+
 # =============================================================================
-# PASUL 1 — Docker on-demand (cel mai mare castig: ~700 MB + 2.8s la boot)
+# PASUL 1 — Docker de sistem oprit (Docker se foloseste rootless, pornit de mana)
 # =============================================================================
-# Fara Docker instalat nu exista docker.socket: pasul 1 si verificarile lui finale nu au obiect. Daca unitatea exista,
-# dar nu poate fi activata, scriptul se opreste mai jos, ca inainte.
-if [ "$OPT_DOCKER" = "1" ] && [ "$(systemctl show -p LoadState --value docker.socket 2>/dev/null)" = "not-found" ]; then
-    step "PASUL 1 — Docker: SARIT (docker.socket nu exista)"
+# Din 28 nov 2026 Docker ruleaza rootless, ca utilizatorul obisnuit, si se porneste de mana
+# (systemctl --user start docker), deci nu ocupa nimic la boot. Docker-ul de sistem (rootful)
+# ramane oprit si dezactivat: docker.socket, docker.service, containerd.service. Oprirea nu
+# sterge imagini, volume sau proiecte. Fara Docker instalat, pasul nu are obiect.
+if [ "$OPT_DOCKER" = "1" ] \
+    && [ "$(systemctl show -p LoadState --value docker.service 2>/dev/null)" = "not-found" ] \
+    && [ "$(systemctl show -p LoadState --value docker.socket 2>/dev/null)" = "not-found" ]; then
+    step "PASUL 1 — Docker: SARIT (Docker nu e instalat)"
     warn "Docker nu e instalat — nimic de facut."
     OPT_DOCKER=0
 elif [ "$OPT_DOCKER" = "1" ]; then
-    CURRENT_STEP="PASUL 1 — Docker on-demand"
+    CURRENT_STEP="PASUL 1 — Docker de sistem oprit"
     step "$CURRENT_STEP"
-
-    # docker.socket trebuie sa ramana enabled — el porneste daemonul la prima
-    # comanda docker; containerele cu restart=always/unless-stopped urca atunci.
-    if [ "$(systemctl is-enabled docker.socket 2>/dev/null)" != "enabled" ]; then
-        sudo systemctl enable docker.socket || fail "Nu am putut activa docker.socket."
-        ok "docker.socket activat (pornire on-demand)."
+    docker_sistem_opreste
+    if [ -x /usr/bin/dockerd-rootless.sh ] && systemctl --user cat docker.service > /dev/null 2>&1; then
+        info "Docker rootless ramane neatins; il pornesti cu: systemctl --user start docker"
     else
-        ok "docker.socket ramane enabled (pornire on-demand la prima comanda docker)."
+        warn "Docker rootless nu e configurat; Docker se foloseste rootless (dockerd-rootless-setuptool.sh install)."
     fi
-    sys_disable docker.service
-
-    # containerd e enabled separat si porneste la boot (69 MB + ~440ms) desi
-    # dockerd (ExecStart --containerd=...) il foloseste doar cand ruleaza.
-    # docker.service are doar After=containerd (ordonare), NU Wants/Requires ->
-    # ii adaugam un drop-in Wants= ca la activarea prin socket sa porneasca si
-    # containerd automat, apoi il dezactivam la boot.
-    DROPIN_DIR="/etc/systemd/system/docker.service.d"
-    DROPIN="$DROPIN_DIR/containerd-ondemand.conf"
-    if [ -f "$DROPIN" ]; then
-        warn "Drop-in containerd-ondemand deja exista."
-    else
-        sudo mkdir -p "$DROPIN_DIR" || fail "Nu am putut crea $DROPIN_DIR."
-        printf '# docker e pornit on-demand prin docker.socket; fara acest Wants,\n# containerd (doar After= in unitatea originala) nu ar mai porni deloc.\n[Unit]\nWants=containerd.service\n' \
-            | sudo tee "$DROPIN" > /dev/null || fail "Nu am putut scrie $DROPIN."
-        sudo systemctl daemon-reload
-        ok "Drop-in creat: docker porneste containerd automat (Wants=)."
-    fi
-    sys_disable containerd.service --now
-
-    # Orfanul csmbraila_db: containerele web/phpmyadmin ale stack-ului sunt
-    # oprite din mai 2026, doar DB-ul mai porneste (restart=always) degeaba.
-    # Atentie: orice comanda docker trezeste daemonul prin socket — deci
-    # verificam orfanul DOAR daca daemonul e deja pornit (idempotenta fara
-    # efecte secundare la re-rulari).
-    if systemctl is-active --quiet docker.service \
-        && docker ps -a --format '{{.Names}}' 2>/dev/null | grep -qx csmbraila_db; then
-        RESTART_POLICY=$(docker inspect --format '{{.HostConfig.RestartPolicy.Name}}' csmbraila_db 2>/dev/null)
-        if [ "$RESTART_POLICY" != "no" ]; then
-            docker update --restart=no csmbraila_db > /dev/null \
-                || warn "Nu am putut schimba politica de restart la csmbraila_db."
-            ok "csmbraila_db: restart=always -> no (nu mai porneste la boot)."
-        else
-            warn "csmbraila_db are deja restart=no."
-        fi
-        if [ "$(docker inspect --format '{{.State.Running}}' csmbraila_db 2>/dev/null)" = "true" ]; then
-            docker stop csmbraila_db > /dev/null \
-                || warn "Nu am putut opri csmbraila_db."
-            ok "csmbraila_db oprit (repornesti cu: docker start csmbraila_db)."
-        fi
-    else
-        warn "Docker inactiv sau containerul csmbraila_db inexistent — sar peste (orfanul e tratat la prima rulare)."
-    fi
-    info "Stack-urile alberto_caccia si pancronex urca automat la prima comanda docker."
 else
     step "PASUL 1 — Docker: SARIT (OPT_DOCKER=0)"
 fi
@@ -568,7 +579,7 @@ check() {  # $1=unit $2=stare asteptata $3=scope (system|user)
     fi
 }
 
-[ "$OPT_DOCKER" = "1" ] && { check docker.service disabled system; check docker.socket enabled system; check containerd.service disabled system; }
+[ "$OPT_DOCKER" = "1" ] && docker_sistem_verifica
 check NetworkManager-wait-online.service disabled system
 check ModemManager.service disabled system
 check fwupd-refresh.timer disabled system
@@ -610,5 +621,5 @@ echo ""
 echo -e "  ${GREEN}✓${NC}  Castig masurat: boot 16s -> ~10s; servicii sistem 862 -> ~220 MB; sesiune -~280 MB"
 echo -e "  ${YELLOW}⚠${NC}  Necesar: ${BOLD}sudo reboot${NC} pentru efectul complet."
 echo -e "  ${BLUE}→${NC}  Dupa reboot, masoara cu: systemd-analyze && free -h"
-[ "$OPT_DOCKER" = "1" ] && echo -e "  ${BLUE}→${NC}  Docker: stack-urile dev pornesc la prima comanda docker (ex: docker ps)."
+[ "$OPT_DOCKER" = "1" ] && echo -e "  ${BLUE}→${NC}  Docker: rootless, pornit de mana (systemctl --user start docker, apoi docker compose start)."
 echo ""
