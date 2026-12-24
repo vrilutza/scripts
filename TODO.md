@@ -21,6 +21,32 @@
   - audio: jack-ul, microfonul headset-ului, un boot complet cu modulul nou, rularea pe 7.2.15;
   - camera: înghețarea din Snapshot pe 1.6.9, nemăsurată din nou.
 
+### USB 3 pe MacBook: dispozitivul conectat nu apare — **OBLIGATORIU de investigat**
+> Găsit pe **24 decembrie 2026**, MacBookPro14,1, kernel `7.3.9+deb14-amd64`. Codul citat e din kernelul v7.3.
+
+- **Ce se vede:** un HDD USB 3 conectat la MacBook nu apare deloc, nici în `lsusb`, nici în jurnalul kernelului. Pe alt laptop cu USB 3, același HDD merge.
+- **Cauza directă, observată o dată:** controlerul USB din Thunderbolt (Alpine Ridge, `0000:07:00.0`, 8086:15d4) dormea (D3hot, `power/control=auto`), iar conectarea nu
+  l-a trezit. Trezit de mână, HDD-ul a apărut imediat, la SuperSpeed.
+- **De ce doarme:** kernelul activează intenționat economisirea pentru acest controler (`XHCI_DEFAULT_PM_RUNTIME_ALLOW`, `drivers/usb/host/xhci-pci.c`).
+- **De ce nu se trezește, ipoteză:** pe Mac-uri kernelul nu preia semnalul de trezire PCIe, PME (`negotiate_os_control()`, `drivers/acpi/pci_root.c`; la pornire
+  scrie `OS native features: ... PME-`). Rămâne numai trezirea prin ACPI (`XHC2`, activă în `/proc/acpi/wakeup`); nu s-a măsurat dacă semnalul ei ajunge.
+- **Soluția de acum**, valabilă până la repornire:
+  ```bash
+  echo on | sudo tee /sys/bus/pci/devices/0000:07:00.0/power/control
+  ```
+  Pe 24 decembrie au fost trezite și `00:14.0`, `05:01.0`, `05:02.0`, `05:04.0` și cele patru magistrale USB. Că ajunge `07:00.0` singur nu e încă probat.
+- **E soluția corectă?** Încă nu se știe. Ține controlerul treaz, deci ocolește problema; cauza pentru care conectarea nu îl trezește rămâne.
+
+**De făcut:**
+- [ ] reproducerea controlată, cu `auto` peste tot: ambele porturi, un dispozitiv USB 3 și unul USB 2; înainte și după conectare se notează `runtime_status`,
+  `power_state` și contoarele din `/sys/firmware/acpi/interrupts/`;
+- [ ] ce e suficient: numai `07:00.0` pe `on`, apoi numai punțile;
+- [ ] dacă semnalul ACPI al lui `XHC2` nu ajunge: o pornire de probă cu `pcie_ports=native`, care dă kernelului PME-ul (parametru pus o singură dată, din
+  meniul GRUB, nu permanent);
+- [ ] consumul pe baterie cu `on` față de `auto`;
+- [ ] căutarea problemei în kernel (linux-usb, linux-pci) și, dacă e nevoie, raport sau patch la proiectul de care ține cauza;
+- [ ] abia apoi decizia: reparație în kernel sau, dacă nu se poate, o regulă udev în `macbook-debian-setup.sh`.
+
 ### Driverul audio: [davidjo/snd_hda_macbookpro](https://github.com/davidjo/snd_hda_macbookpro)
 - **Deschis:**
   - [#189](https://github.com/davidjo/snd_hda_macbookpro/pull/189), al nostru, din 14 iun, `mergeable`: scriptul folosește
