@@ -21,7 +21,8 @@
   - audio: jack-ul, microfonul headset-ului, un boot complet cu modulul nou, rularea pe 7.2.15;
   - camera: înghețarea din Snapshot pe 1.6.9, nemăsurată din nou.
 
-### USB 3 pe MacBook: dispozitivul conectat nu apare — **OBLIGATORIU de investigat**
+### USB 3 pe MacBook: dispozitivul conectat nu apare — **PRIORITATEA 1, OBLIGATORIU de investigat**
+> **Prima investigație la reluarea acestui proiect** (stabilit pe 1 ianuarie 2027).
 > Găsit pe **24 decembrie 2026**, MacBookPro14,1, kernel `7.3.9+deb14-amd64`. Codul citat e din kernelul v7.3. Investigația nu a început.
 
 - **Ce se vede:** un HDD USB 3 conectat la MacBook nu a apărut deloc, nici în `lsusb`, nici în jurnalul kernelului. Pe alt laptop cu USB 3, același HDD merge.
