@@ -32,7 +32,8 @@
 - **De ce nu se trezește, ipoteză:** semnalul de trezire (PME) se pierde pe drum. Portul rădăcină `00:1c.4` arată un PME primit de la `07:00.0` și netratat (nu știm de când).
   - Pe Mac-uri kernelul nu preia implicit controlul nativ PME (`negotiate_os_control()`, `drivers/acpi/pci_root.c`).
   - Contorul ACPI al portului rădăcină (`gpe69`) e 0 de la pornire și dezactivat.
-  - Kernelul mai are o verificare periodică a PME (`pci_pme_list_scan()`, `drivers/pci/pci.c`), dar ea sare peste un dispozitiv a cărui punte doarme; `05:02.0` dormea.
+  - Kernelul mai are o verificare periodică a PME (`pci_pme_list_scan()`, `drivers/pci/pci.c`), dar ea sare peste un dispozitiv a cărui punte doarme.
+    Puntea `05:02.0` a dormit aproape tot timpul de la pornire; starea ei exactă în momentul conectării nu a fost măsurată.
 - **Ce nu se potrivește încă:** pe 28 noiembrie (kernel 7.3.5) același HDD a apărut, dar la viteză USB 2, după `usb4-port1: Cannot enable. Maybe the USB cable is bad?`.
   Poate fi și o problemă de cablu, adaptor sau port.
 - **Soluția de acum**, valabilă până la repornire (că ajunge singură nu e încă probat):
@@ -42,10 +43,11 @@
 - **E soluția corectă?** Încă nu se știe. Ține controlerul treaz, deci ocolește problema.
 
 **De făcut**, cu un dispozitiv USB 3 fără date importante; fără `lspci` în timpul probelor, pentru că trezește puntea și schimbă rezultatul:
-- [ ] reproducerea cu toate setările pe `auto`, repetată, pe ambele porturi, cu USB 3 și USB 2; bitul PME se șterge înaintea fiecărei conectări;
+- [ ] reproducerea cu toate setările pe `auto`, repetată, pe ambele porturi, cu USB 3 și USB 2; înaintea fiecărei conectări, PMEStatus și PMEPending
+  trebuie să fie stabil 0, altfel un semnal vechi poate fi luat drept unul nou;
 - [ ] trasarea în kernel: apare PME-ul, vine notificarea ACPI, ce face verificarea periodică;
 - [ ] izolarea: numai `07:00.0` pe `on`, numai `05:02.0`, numai `usb4`;
-- [ ] `gpe69` activat de probă, fără repornire: se trezește controlerul?
+- [ ] după trasare, `gpe69` activat de probă, fără repornire: se trezește controlerul? (poate afecta și alte dispozitive PCIe)
 - [ ] comparația cu un kernel mai vechi, ca să știm dacă e o regresie;
 - [ ] consumul, suspendarea și reluarea cu `on` față de `auto`, pe baterie și pe priză;
 - [ ] `pcie_ports=native` numai la urmă și numai dacă măsurătorile îl justifică: schimbă și alte servicii PCIe;
