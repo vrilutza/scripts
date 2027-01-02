@@ -54,6 +54,7 @@ sudo reboot
 | VA-API (video accel) | `vainfo` should print supported profiles |
 | Suspend | **Fully blocked by design** (sleep targets masked — S3 unreliable on this hardware). Lid close only locks the screen; lid open no longer powers the machine on by itself (firmware `AutoBoot=%00`, optimize step 17). See "Suspend / sleep / hibernation" below. |
 | Reboot | `sudo systemctl reboot` should reset cleanly (`reboot=pci`). If it ever hangs at "Rebooting.", see the reboot note below. |
+| USB 3 on the USB-C ports | With nothing plugged in, wait a minute, then plug in a USB 3 stick or drive: it should show up by itself. If it doesn't, see [USB 3 on the USB-C ports](#usb-3-on-the-usb-c-ports--device-not-detected-fixed-by-stage-5a). |
 | DKMS rebuild | `sudo dkms status` — `snd_hda_macbookpro` and `facetimehd` should show `installed` |
 
 ## Diagnostics & monitoring per subsystem
@@ -101,8 +102,9 @@ Quick live test: `sudo apt install cheese && cheese` — webcam preview should a
 ### System fixes (backlight, suspend, lid behavior)
 
 ```bash
-cat /proc/cmdline                                                                # Kernel boot params (expect acpi_backlight=native, reboot=pci, mem_sleep_default=deep, nvme.noacpi=1, i915.enable_dc=0, nvme_core...)
+cat /proc/cmdline                                                                # Kernel boot params (expect acpi_backlight=native, reboot=pci, mem_sleep_default=deep, nvme.noacpi=1, i915.enable_dc=0, nvme_core..., and pcie_ports=native while a kernel older than 7.5 is installed)
 grep -o reboot=pci /proc/cmdline                                                  # reboot fix active? (prevents "Rebooting." hang)
+sudo journalctl -k -b -g 'OS native features'                                    # USB 3 hotplug fix active? (expect 'PME+'; 'PME-' = a sleeping USB 3 controller is never woken)
 systemctl is-enabled sleep.target suspend.target hibernate.target suspend-then-hibernate.target  # all should be 'masked' (suspend fully blocked)
 ls -la /usr/lib/systemd/system-sleep/                                            # Sleep hooks (facetimehd, brcmfmac) present (moot while masked)
 gsettings get org.gnome.settings-daemon.plugins.power sleep-inactive-ac-type     # Should be 'nothing'
@@ -290,7 +292,7 @@ Full setup for MacBook Pro 13" 2017 on a fresh Debian install. Runs in 9 stages,
 | 2 — Audio driver | [davidjo/snd_hda_macbookpro](https://github.com/davidjo/snd_hda_macbookpro) — Cirrus CS8409 patched driver via DKMS, versioned from git (`0.1-<commit>`) and built for every kernel with headers |
 | 3 — Camera firmware | [patjak/facetimehd-firmware](https://github.com/patjak/facetimehd-firmware) — extracted from Apple OS X driver |
 | 4 — Camera driver | [patjak/facetimehd](https://github.com/patjak/facetimehd) — kernel module via DKMS, versioned from git and built for every kernel with headers |
-| 5 — System fixes | Backlight (`acpi_backlight=native`) + `reboot=pci` + sleep targets masked (suspend/hibernate blocked — see below) + Bluetooth rfkill unblock at boot + `AutoEnable` ([see below](#bluetooth)) + WiFi stability: power-save off + `kernel.panic=10` ([see below](#wifi-bcm4350--chronic-firmware-desync--the-july-2026-kernel-panic-mitigated-by-stage-5g)) + fixed brightness: ALS auto-brightness + idle-dim off (5h) |
+| 5 — System fixes | Backlight (`acpi_backlight=native`) + `reboot=pci` + USB 3 hotplug (`pcie_ports=native`, [see below](#usb-3-on-the-usb-c-ports--device-not-detected-fixed-by-stage-5a)) + sleep targets masked (suspend/hibernate blocked — see below) + Bluetooth rfkill unblock at boot + `AutoEnable` ([see below](#bluetooth)) + WiFi stability: power-save off + `kernel.panic=10` ([see below](#wifi-bcm4350--chronic-firmware-desync--the-july-2026-kernel-panic-mitigated-by-stage-5g)) + fixed brightness: ALS auto-brightness + idle-dim off (5h) |
 | 6 — VA-API | `intel-media-va-driver` + `vainfo` — hardware video acceleration for Intel Iris Plus 640; an installed `intel-media-va-driver-non-free` (adds encoding and video processing) is kept |
 | 7 — Touchpad UX | `tap-to-click` + `natural-scroll` + `disable-while-typing` via gsettings — macOS-like out of the box |
 | 8 — Thermal management | `thermald` + `lm-sensors` + RAPL PL1=22W / PL2=30W (Apple-like) via udev rule + thermald reinit + fan floor (`fan1_min=3500` RPM) |
@@ -467,6 +469,61 @@ if you ever `unmask` the targets to experiment.
 
 **To experiment with suspend anyway** (knowing it may hang):
 `sudo systemctl unmask sleep.target suspend.target hibernate.target suspend-then-hibernate.target`
+
+## USB 3 on the USB-C ports — device not detected (fixed by Stage 5a)
+
+**Symptom:** a USB 3 stick or drive plugged into a USB-C port does not appear at all: nothing in `lsusb`,
+nothing in the kernel log. USB 2 devices use a different controller; a YubiKey was detected with and without the
+fix below.
+
+**Cause:** the USB 3 controller inside the Thunderbolt chip (`07:00.0`) sleeps when nothing is connected. When
+a device is plugged in, it sends a wake-up signal (PCIe PME), but on Macs the kernel never starts the service
+that listens for it, so the controller stays asleep.
+
+**Fix:** the kernel is corrected in Linux 7.5 (commit
+[`2d89ca89b01f`](https://git.kernel.org/linus/2d89ca89b01f), "ACPI: PCI: take native PME control on Apple
+machines"). Until then, Stage 5a adds `pcie_ports=native` to the GRUB command line, which starts the same
+service. New kernels get the parameter automatically, because it lives in `/etc/default/grub`.
+
+The script first reads `/etc/default/grub`. It stops without changing anything, and says why, if the file already has
+another value, such as `pcie_ports=compat`, or anything other than simple `NAME=value` lines. It edits the file and runs
+`update-grub` only after that, then checks every normal entry that Debian's `10_linux` wrote in `grub.cfg`. Recovery
+entries and entries of your own, such as those in `40_custom`, are not checked. A problem that shows up only there,
+usually from a file in `/etc/default/grub.d/`, also stops the script, but the changes stay in place. Fix that file and
+run the script again.
+
+Measured on 2027-01-01 on MacBookPro14,1, kernel 7.3.11, on both ports, with a USB 3 stick:
+
+| | Detected by itself |
+|---|---|
+| without the parameter | 0 of 14 |
+| with `pcie_ports=native` | 8 of 8 |
+
+One more check after the parameter became permanent, in the port next to the screen: detected.
+
+- The kernel logs `pcieport ...: PME: Spurious native interrupt!` when a USB 3 device is plugged in. The device is
+  detected anyway.
+- The parameter acts on all PCIe ports, not only on Thunderbolt: here it also starts the PME service on the ports
+  of the SSD, the WiFi card and the camera. No problem was seen on the first day.
+- To wake the controller by hand, until the next reboot:
+  `echo on | sudo tee /sys/bus/pci/devices/0000:07:00.0/power/control`
+- **When to remove it:** once every installed kernel is 7.5 or newer, the fallback one included; before that, the
+  script adds it back. Do remove it then, because it overrides what the kernel itself decides about PCIe services.
+  The script says when it is no longer needed, but does not remove it: delete it from `/etc/default/grub`, run
+  `sudo update-grub`, reboot, and check that the log still shows `PME+`.
+- Not tested: Thunderbolt (PCIe) devices, power use on battery, and sleep, which is blocked here on purpose.
+
+### Adding the parameter by hand
+
+1. Check that nothing sets another value: `grep -rn 'pcie.ports' /etc/default/grub /etc/default/grub.d/`. Remove a
+   `pcie_ports=compat` if there is one: with both, the kernel obeys `compat`.
+2. In `/etc/default/grub`, add `pcie_ports=native` inside the quotes of `GRUB_CMDLINE_LINUX_DEFAULT="..."`, after what
+   is already there. If that line contains a `--`, add it before the `--`. If `GRUB_CMDLINE_LINUX="..."` contains one,
+   add it there, before the `--`: that line comes first, and everything after the first `--` goes to init, not to the
+   kernel.
+3. Run `sudo update-grub` and reboot.
+4. Check: `grep -o 'pcie.ports=[a-z-]*' /proc/cmdline` prints only `pcie_ports=native`, and
+   `sudo journalctl -k -b -g 'OS native features'` shows `PME+`.
 
 ## Bluetooth
 

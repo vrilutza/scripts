@@ -11,7 +11,8 @@
 #       https://github.com/patjak/facetimehd-firmware
 #    4. Driver kernel camera FaceTime HD cu DKMS
 #       https://github.com/patjak/facetimehd
-#    5. Fix sistem: luminozitate, reboot=pci, sleep targets masked (suspend blocat, S3 unreliable)
+#    5. Fix sistem: luminozitate, reboot=pci, USB 3 pe porturile USB-C (pcie_ports=native),
+#       sleep targets masked (suspend blocat, S3 unreliable)
 #    6. Accelerare video hardware VA-API (Intel Iris Plus 640 / Kaby Lake)
 #    7. Touchpad UX (tap-to-click + natural scroll + disable-while-typing)
 #    8. Thermal management: thermald + RAPL PL1/PL2 (22W/30W Apple-like, udev) +
@@ -876,7 +877,7 @@ fi
 CURRENT_STEP="ETAPA 5/9 — Fix luminozitate + auto-suspend dezactivat (S3 unreliable) + Bluetooth + stabilitate WiFi"
 step "$CURRENT_STEP"
 
-# --- 5a: GRUB — luminozitate + suspend stabil pe Apple hardware ---
+# --- 5a: GRUB — luminozitate + suspend stabil pe Apple hardware + USB 3 pe porturile USB-C ---
 # mem_sleep_default=deep      — S3 suspend; s2idle crasha pe Apple NVMe (vendor 0x106b)
 # nvme.noacpi=1               — dezactiveaza ACPI PM pentru Apple NVMe proprietar
 # i915.enable_dc=0            — dezactiveaza Intel Display C-states; previne crash i915/DMC la resume
@@ -884,6 +885,11 @@ step "$CURRENT_STEP"
 # reboot=pci                  — forteaza reset via PCI port 0xcf9; metoda default nu reseteaza
 #                               fiabil hardware-ul Apple (reboot ramane blocat la "Rebooting.").
 #                               Testat pe MacBookPro14,1: rezolva reboot hang. Alt. reboot=efi/acpi.
+# pcie_ports=native           — un dispozitiv USB 3 conectat cand controlerul USB din Thunderbolt doarme nu apare:
+#                               pe Mac-uri kernelul nu porneste serviciul PCIe PME, deci semnalul de trezire se
+#                               pierde. Reparat in Linux 7.5 (commit 2d89ca89b01f); pana atunci parametrul porneste
+#                               serviciul, pe toate porturile PCIe. Testat pe MacBookPro14,1 cu 7.3.11: 0 din 14
+#                               conectari fara el, 8 din 8 cu el.
 info "Verificare parametri GRUB..."
 
 GRUB_FILE="/etc/default/grub"
@@ -1003,13 +1009,25 @@ grub_cfg_problems() {
 GRUB_PARAMS=("acpi_backlight=native" "mem_sleep_default=deep" "nvme.noacpi=1"
              "i915.enable_dc=0" "nvme_core.default_ps_max_latency_us=0" "reboot=pci")
 
+# Linia din GRUB e comuna tuturor kernelurilor, deci pcie_ports=native ramane cat timp e instalat macar unul mai vechi de
+# 7.5. '7.5~' e sub orice versiune 7.5, inclusiv 7.5-rc1. Un nume care nu incepe cu o cifra nu se poate compara si se
+# trateaza ca mai vechi.
+USB3_PARAM="pcie_ports=native"
 KERNELS=()
+USB3_KERNELS=()
 LINUX_VERSIONS=$(linux-version list) || fail "Nu am putut afla kernelurile instalate (linux-version list)."
 for k in $LINUX_VERSIONS; do
     [[ $k == *.dpkg-* ]] && continue   # ramasite dpkg; nici GRUB nu le ia in seama
     KERNELS+=("$k")
+    if [[ $k != [0-9]* ]] || dpkg --compare-versions "$k" lt '7.5~'; then
+        USB3_KERNELS+=("$k")
+    fi
 done
 [ "${#KERNELS[@]}" -gt 0 ] || fail "Nu am gasit niciun kernel instalat (linux-version list)."
+if [ "${#USB3_KERNELS[@]}" -gt 0 ]; then
+    info "$USB3_PARAM e necesar pentru: ${USB3_KERNELS[*]}"
+    GRUB_PARAMS+=("$USB3_PARAM")
+fi
 
 # Ca in 10_linux, calea din meniu e relativa la radacina sistemului de fisiere.
 # Pentru o partitie /boot separata, grub-mkrelpath poate intoarce un sir gol.
@@ -1050,6 +1068,10 @@ for param in "${GRUB_PARAMS[@]}"; do
         *) fail "$GRUB_FILE are $other, iar scriptul pune $param. Scoate $other si reia. Nu am schimbat nimic." ;;
     esac
 done
+if [ "${#USB3_KERNELS[@]}" -eq 0 ] && grub_param_state "$USB3_PARAM" "${GRUB_ARGS[@]}" > /dev/null; then
+    warn "$USB3_PARAM nu mai e necesar (toate kernelurile sunt cel putin 7.5)."
+    warn "Scoate-l din $GRUB_FILE, apoi: sudo update-grub"
+fi
 
 # Markerul se pune inainte de editare si se sterge dupa un update-grub reusit. Daca update-grub esueaza sau rularea se
 # opreste intre editare si regenerare, la reluare grub.cfg se regenereaza, desi $GRUB_FILE are deja parametrii. Acelasi
@@ -1768,6 +1790,9 @@ echo -e "  ${GREEN}✓${NC}  Driver camera FaceTime HD — DKMS"
 echo -e "  ${GREEN}✓${NC}  Luminozitate ecran — acpi_backlight=native in GRUB"
 echo -e "  ${GREEN}✓${NC}  Luminozitate fixa — auto-brightness (senzor ALS) + idle-dim dezactivate"
 echo -e "  ${GREEN}✓${NC}  Reboot fix — reboot=pci in GRUB (reset fiabil pe Apple hardware)"
+if [ "${#USB3_KERNELS[@]}" -gt 0 ]; then
+    echo -e "  ${GREEN}✓${NC}  USB 3 pe porturile USB-C — pcie_ports=native in GRUB (pana la Linux 7.5)"
+fi
 echo -e "  ${GREEN}✓${NC}  Suspend/hibernate blocat complet — sleep targets masked (S3 nefiabil)"
 echo -e "  ${GREEN}✓${NC}  Lid close = lock screen (logind), nu suspend"
 echo -e "  ${GREEN}✓${NC}  Sleep hooks (facetimehd + brcmfmac PCI unbind) — defensive pt suspend manual"
