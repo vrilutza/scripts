@@ -454,7 +454,8 @@ Since sleep is unfixable, the script *prevents* it so the machine can never hang
   makes *any* suspend/hibernate impossible — nothing can trigger it.
 - `reboot=pci` in GRUB — the default reset method does not reliably reset Apple hardware (reboot
   hangs at "Rebooting."); `reboot=pci` forces a reset via PCI port 0xcf9. Tested working on
-  MacBookPro14,1. (If a future kernel breaks it, alternatives are `reboot=efi` / `reboot=acpi`.)
+  MacBookPro14,1. (If a future kernel breaks it, alternatives are `reboot=efi` / `reboot=acpi`;
+  change the value in the script too, because it stops when it finds another one.)
 - Firmware auto power-on off (optimize step 17: binary `AutoBoot=%00` — the switch non-T2 Intel
   Macs honor — plus ASCII `auto-boot=false`) — since the machine never sleeps, the way to carry it
   around is a plain shutdown; with the factory default it would then power itself back on at

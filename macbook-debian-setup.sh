@@ -887,53 +887,202 @@ step "$CURRENT_STEP"
 info "Verificare parametri GRUB..."
 
 GRUB_FILE="/etc/default/grub"
-GRUB_NEEDS_UPDATE=false
-# Markerul se pune inainte de orice editare si se sterge dupa un update-grub reusit. Daca update-grub esueaza sau
-# rularea se opreste intre editare si regenerare, la reluare parametrii sunt deja in $GRUB_FILE si fara marker
-# grub.cfg ar ramane cel vechi. Acelasi marker il foloseste macbook-debian-optimize.sh (pasul 3); blocarea comuna
-# (setup_lock) impiedica cele doua scripturi sa editeze si sa regenereze in acelasi timp.
+GRUB_CFG="/boot/grub/grub.cfg"
+
+# Scriptul nu imita sintaxa sh sau GRUB: accepta numai ce se citeste la fel in amandoua si se opreste la orice altceva.
+# Argumentele kernelului pot avea numai semnele de mai jos. Ghilimelele, ';', '&', '$' si altele schimba ce primeste
+# kernelul: 'quiet ; echo' inseamna in GRUB doua comenzi.
+GRUB_SAFE='A-Za-z0-9_.,:=/@%+~!-'
+
+# Scrie valoarea variabilei $1 din $GRUB_FILE, fara sa execute fisierul. Fiecare rand trebuie sa fie gol, comentariu sau o
+# singura atribuire NUME=valoare; altfel nu se stie ce valoare ramane. `comanda` e acceptata la alte variabile: o are
+# fisierul Debian si, rulata separat, nu le poate schimba pe acestea. `sh -n` verifica numai sintaxa, nu ruleaza nimic.
+# Intoarce 2 daca variabila lipseste si 1, cu motivul pe stdout, daca fisierul nu se poate citi sigur.
+grub_value() {
+    local LC_ALL=C line value="" n=0
+    local simple="^[[:blank:]]*([A-Za-z_][A-Za-z0-9_]*)=(\"[^\"\$\`\\\\]*\"|'[^']*'|\`[^\`\\\\]*\`|[$GRUB_SAFE]*)([[:blank:]]+(#.*)?)?\$"
+    while IFS= read -r line || [ -n "$line" ]; do
+        n=$((n + 1))
+        [[ $line =~ ^[[:blank:]]*(#.*)?$ ]] && continue
+        [[ $line =~ $simple ]] || { printf 'randul %s nu e o atribuire simpla NUME=valoare' "$n"; return 1; }
+        [ "${BASH_REMATCH[1]}" = "$1" ] || continue
+        [ -z "$value" ] || { printf 'randul %s: %s apare a doua oara' "$n" "$1"; return 1; }
+        value=${BASH_REMATCH[2]}
+        [[ $value =~ ^\"[[:blank:]$GRUB_SAFE]*\"$ ]] \
+            || { printf 'randul %s: %s trebuie scris intre ghilimele duble, fara semne speciale' "$n" "$1"; return 1; }
+    done < "$GRUB_FILE"
+    [ -n "$value" ] || return 2
+    sh -n "$GRUB_FILE" 2> /dev/null || { printf 'are o eroare de sintaxa (sh -n)'; return 1; }
+    value=${value#\"}
+    printf '%s\n' "${value%\"}"
+}
+
+# Parametrul $1 (cheie=valoare) printre argumentele $2...: 0 = prezent, 1 = lipseste, 2 = cheia apare si cu alta valoare,
+# scrisa pe stdout. Ca in kernel: '-' si '_' sunt la fel in numele cheii, iar ce vine dupa '--' e pentru init.
+grub_param_state() {
+    local param=$1 arg key state=1
+    shift
+    for arg in "$@"; do
+        [ "$arg" = -- ] && break
+        key=${arg%%=*}
+        key=${key//-/_}
+        [ "$key" = "${param%%=*}" ] || continue
+        if [ "$key=${arg#*=}" != "$param" ]; then
+            printf '%s\n' "$arg"
+            return 2
+        fi
+        state=0
+    done
+    return "$state"
+}
+
+# Scrie ce nu e bun in $GRUB_CFG, cate un rand. Nimic scris inseamna ca fiecare kernel instalat are cel putin o intrare
+# normala si ca fiecare intrare normala porneste un kernel care exista si ii da toti parametrii, fara alte valori. Aici se
+# vede si efectul fisierelor din /etc/default/grub.d. Se citeste numai partea scrisa de 10_linux, iar tipul intrarii il da
+# identificatorul ei (simple, advanced sau recovery), nu titlul, care se traduce. Intrarile de recuperare nu conteaza: GRUB
+# nu le da GRUB_CMDLINE_LINUX_DEFAULT.
+grub_cfg_problems() {
+    local LC_ALL=C cfg line id="" kind="" idle="" inside=false path image version rest k param other seen=" " args
+    local entry="^[[:blank:]]*menuentry .* \\\$menuentry_id_option '([^']*)' \\{\$"
+    cfg=$(sudo cat "$GRUB_CFG") || { printf '%s nu se poate citi\n' "$GRUB_CFG"; return; }
+    grub-script-check <<< "$cfg" > /dev/null 2>&1 || { printf '%s nu e un meniu intreg (grub-script-check)\n' "$GRUB_CFG"; return; }
+    while IFS= read -r line; do
+        [ "$line" = '### BEGIN /etc/grub.d/10_linux ###' ] && inside=true
+        [ "$inside" = true ] || continue
+        if [[ $line =~ ^[[:blank:]]*(menuentry[[:blank:]].*|\}|'### END /etc/grub.d/10_linux ###')$ ]]; then
+            # Aici se termina intrarea de dinainte. idle e numele ei, cat timp e normala si nu a aparut linia linux.
+            [ -z "$idle" ] || printf '%s: nu porneste niciun kernel\n' "$idle"
+            id="" kind="" idle=""
+            case ${BASH_REMATCH[1]} in
+                menuentry*)
+                    [[ $line =~ $entry ]] && id=${BASH_REMATCH[1]}
+                    # Versiunea poate contine chiar "-recovery". Tipul e ultimul marker dinaintea UUID-ului sau /dev/...
+                    [[ $id =~ ^gnulinux-([^/]+-(advanced|recovery)|simple)-.+$ ]] && kind=${BASH_REMATCH[1]}
+                    [[ $kind == *-recovery ]] || idle=${id:-intrare fara identificator} ;;
+                '###'*) inside=false ;;
+            esac
+            continue
+        fi
+        [[ $line =~ ^[[:blank:]]*linux[[:blank:]] ]] || continue
+        idle=""
+        read -r _ path rest <<< "$line"
+        read -ra args <<< "$rest"
+        image=${path##*/}
+        version=$image
+        [[ $image =~ ^[^0-9]*- ]] && version=${image#"${BASH_REMATCH[0]}"}   # ca in 10_linux
+        case $kind in
+            "$version-recovery") continue ;;
+            "$version-advanced" | simple) ;;
+            *) printf 'intrare de alt tip (%s) pentru %s\n' "${id:-fara identificator}" "$image"; continue ;;
+        esac
+        # 10_linux cauta si in /. linux-version list numara numai imaginile din /boot.
+        if [[ $path == "$GRUB_BOOT_DIR/$image" && ( $image == vmlinuz-* || $image == kernel-* ) && -f "/boot/$image" ]]; then
+            seen+="$image "
+        elif ! [[ $path == "$GRUB_ROOT_DIR/$image" && $image == vmlinuz-* && -f "/$image" ]]; then
+            printf '%s: cale de kernel negasita in GRUB: %s\n' "$id" "$path"
+            continue
+        fi
+        if ! [[ $line =~ ^[[:blank:]$GRUB_SAFE]*$ ]]; then
+            printf '%s: linia kernelului are semne speciale\n' "$id"
+            continue
+        fi
+        for param in "${GRUB_PARAMS[@]}"; do
+            other=$(grub_param_state "$param" "${args[@]}")
+            case $? in
+                0) ;;
+                1) printf '%s: lipseste %s\n' "$id" "$param" ;;
+                *) printf '%s: are %s, nu %s\n' "$id" "$other" "$param" ;;
+            esac
+        done
+    done <<< "$cfg"
+    for k in "${KERNELS[@]}"; do
+        [[ $seen == *" vmlinuz-$k "* ]] || printf 'nicio intrare normala pentru kernelul %s\n' "$k"
+    done
+}
+
+GRUB_PARAMS=("acpi_backlight=native" "mem_sleep_default=deep" "nvme.noacpi=1"
+             "i915.enable_dc=0" "nvme_core.default_ps_max_latency_us=0" "reboot=pci")
+
+KERNELS=()
+LINUX_VERSIONS=$(linux-version list) || fail "Nu am putut afla kernelurile instalate (linux-version list)."
+for k in $LINUX_VERSIONS; do
+    [[ $k == *.dpkg-* ]] && continue   # ramasite dpkg; nici GRUB nu le ia in seama
+    KERNELS+=("$k")
+done
+[ "${#KERNELS[@]}" -gt 0 ] || fail "Nu am gasit niciun kernel instalat (linux-version list)."
+
+# Ca in 10_linux, calea din meniu e relativa la radacina sistemului de fisiere.
+# Pentru o partitie /boot separata, grub-mkrelpath poate intoarce un sir gol.
+GRUB_BOOT_DIR=$(grub-mkrelpath /boot) || fail "Nu pot afla calea GRUB pentru /boot."
+GRUB_ROOT_DIR=$(grub-mkrelpath /) || fail "Nu pot afla calea GRUB pentru /."
+
+# Valoarea noua se hotaraste toata inainte de prima scriere: ce nu se poate citi sigur sau are alta valoare se rezolva de
+# mana.
+CMDLINE_NORMAL=$(grub_value GRUB_CMDLINE_LINUX_DEFAULT) \
+    || fail "$GRUB_FILE: ${CMDLINE_NORMAL:-GRUB_CMDLINE_LINUX_DEFAULT lipseste}. Nu am schimbat nimic."
+CMDLINE_COMMON=$(grub_value GRUB_CMDLINE_LINUX)
+[ $? -ne 1 ] || fail "$GRUB_FILE: $CMDLINE_COMMON. Nu am schimbat nimic."
+read -ra ARGS_NORMAL <<< "$CMDLINE_NORMAL"
+read -ra ARGS_COMMON <<< "$CMDLINE_COMMON"
+
+GRUB_EDIT=false
+# mem_sleep_default=s2idle, pus de versiuni anterioare ale scriptului, se scoate; deep se adauga mai jos, ca oricare altul.
+# Dupa primul '--', oricare dintre randuri l-ar avea, argumentele sunt pentru init si raman cum sunt.
+if [[ " ${ARGS_COMMON[*]} " != *" -- "* ]]; then
+    for i in "${!ARGS_NORMAL[@]}"; do
+        [ "${ARGS_NORMAL[i]}" = -- ] && break
+        [ "${ARGS_NORMAL[i]}" = mem_sleep_default=s2idle ] || continue
+        info "Scos: mem_sleep_default=s2idle"
+        unset "ARGS_NORMAL[i]"
+        GRUB_EDIT=true
+    done
+fi
+GRUB_ARGS=("${ARGS_COMMON[@]}" "${ARGS_NORMAL[@]}")   # in ordinea in care le primeste kernelul
+for param in "${GRUB_PARAMS[@]}"; do
+    other=$(grub_param_state "$param" "${GRUB_ARGS[@]}")
+    case $? in
+        0) info "Prezent: $param" ;;
+        1) [[ " ${GRUB_ARGS[*]} " != *" -- "* ]] \
+               || fail "$GRUB_FILE: $param lipseste, iar dupa '--' nu mai ajunge la kernel. Pune-l inainte de '--'. Nu am schimbat nimic."
+           info "Adaugare: $param"
+           ARGS_NORMAL+=("$param")
+           GRUB_EDIT=true ;;
+        *) fail "$GRUB_FILE are $other, iar scriptul pune $param. Scoate $other si reia. Nu am schimbat nimic." ;;
+    esac
+done
+
+# Markerul se pune inainte de editare si se sterge dupa un update-grub reusit. Daca update-grub esueaza sau rularea se
+# opreste intre editare si regenerare, la reluare grub.cfg se regenereaza, desi $GRUB_FILE are deja parametrii. Acelasi
+# marker il foloseste macbook-debian-optimize.sh (pasul 3); blocarea comuna (setup_lock) impiedica cele doua scripturi sa
+# editeze si sa regenereze in acelasi timp.
 GRUB_PENDING="$WORKDIR/grub-regenerare-in-asteptare"
+GRUB_NEEDS_UPDATE=false
 if [ -e "$GRUB_PENDING" ]; then
     info "Regenerarea grub.cfg dintr-o rulare anterioara nu s-a terminat — se reia."
     GRUB_NEEDS_UPDATE=true
 fi
-
-# Inlocuieste mem_sleep_default=s2idle cu deep daca exista din versiuni anterioare
-if grep -q "mem_sleep_default=s2idle" "$GRUB_FILE"; then
-    info "Inlocuire mem_sleep_default=s2idle cu deep..."
+if [ "$GRUB_EDIT" = true ]; then
     touch "$GRUB_PENDING" || fail "Nu am putut crea $GRUB_PENDING."
-    sudo sed -i 's/mem_sleep_default=s2idle/mem_sleep_default=deep/g' \
-        "$GRUB_FILE" || fail "Inlocuirea sleep mode in GRUB a esuat."
+    # Valoarea are numai semne din GRUB_SAFE, deci nimic special pentru sed.
+    sudo sed -i -E "s|^([[:blank:]]*GRUB_CMDLINE_LINUX_DEFAULT=)\"[^\"]*\"|\\1\"${ARGS_NORMAL[*]}\"|" "$GRUB_FILE" \
+        || fail "Editarea $GRUB_FILE a esuat."
+    GRUB_NEEDS_UPDATE=true
+elif [ -n "$(grub_cfg_problems)" ]; then
+    info "$GRUB_CFG nu e la zi."
     GRUB_NEEDS_UPDATE=true
 fi
-
-for param in "acpi_backlight=native" "mem_sleep_default=deep" "nvme.noacpi=1" \
-             "i915.enable_dc=0" "nvme_core.default_ps_max_latency_us=0" "reboot=pci"; do
-    if grep -q "$param" "$GRUB_FILE"; then
-        info "Prezent: $param"
-    else
-        info "Adaugare: $param"
-        touch "$GRUB_PENDING" || fail "Nu am putut crea $GRUB_PENDING."
-        sudo sed -i \
-            "s|GRUB_CMDLINE_LINUX_DEFAULT=\"\(.*\)\"|GRUB_CMDLINE_LINUX_DEFAULT=\"\1 ${param}\"|" \
-            "$GRUB_FILE" || fail "Adaugare '$param' in GRUB a esuat."
-        GRUB_NEEDS_UPDATE=true
-    fi
-done
-
 if [ "$GRUB_NEEDS_UPDATE" = true ]; then
     info "Regenerare grub.cfg..."
     sudo update-grub || fail "update-grub a esuat."
     rm -f "$GRUB_PENDING" || fail "Nu am putut sterge $GRUB_PENDING."
 fi
 
-for param in "acpi_backlight=native" "mem_sleep_default=deep" "nvme.noacpi=1" \
-             "i915.enable_dc=0" "nvme_core.default_ps_max_latency_us=0" "reboot=pci"; do
-    if ! grep -q "$param" "$GRUB_FILE"; then
-        fail "Parametrul '$param' nu a fost scris corect in $GRUB_FILE."
-    fi
-done
-ok "GRUB: toti parametrii de suspend aplicati."
+GRUB_PROBLEMS=$(grub_cfg_problems)
+if [ -n "$GRUB_PROBLEMS" ]; then
+    while IFS= read -r line; do warn "$line"; done <<< "$GRUB_PROBLEMS"
+    fail "$GRUB_CFG nu e cel asteptat, desi $GRUB_FILE are toti parametrii. Verifica /etc/default/grub.d/*.cfg."
+fi
+ok "GRUB: toti parametrii necesari ajung la kernel: ${KERNELS[*]}"
 
 # --- 5b: Hook suspend/resume pentru facetimehd ---
 # Previne kernel panic la sleep descarcand modulul inainte si reincarcandu-l la wake
