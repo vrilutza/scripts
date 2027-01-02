@@ -21,39 +21,52 @@
   - audio: jack-ul, microfonul headset-ului, un boot complet cu modulul nou, rularea pe 7.2.15;
   - camera: înghețarea din Snapshot pe 1.6.9, nemăsurată din nou.
 
-### USB 3 pe MacBook: dispozitivul conectat nu apare — **PRIORITATEA 1, OBLIGATORIU de investigat**
-> **Prima investigație la reluarea acestui proiect** (stabilit pe 1 ianuarie 2027).
-> Găsit pe **24 decembrie 2026**, MacBookPro14,1, kernel `7.3.9+deb14-amd64`. Codul citat e din kernelul v7.3. Investigația nu a început.
+### USB 3 pe MacBook: dispozitivul conectat nu apare — **cauza găsită, reparat în Linux 7.5**
+> Găsit pe 24 decembrie 2026, investigat pe **1 ianuarie 2027**. MacBookPro14,1, kernel `7.3.11+deb14-amd64`, un stick USB 3
+> printr-o prelungire USB-A → USB-C.
 
-- **Ce se vede:** un HDD USB 3 conectat la MacBook nu a apărut deloc, nici în `lsusb`, nici în jurnalul kernelului. Pe alt laptop cu USB 3, același HDD merge.
-  Dispozitivele USB 2 apar: ele trec prin celălalt controler, `00:14.0`.
-- **Ce l-a făcut să apară:** controlerul USB 3 din Thunderbolt (Alpine Ridge, `0000:07:00.0`, 8086:15d4) dormea (D3hot, `power/control=auto`). După trecerea a nouă
-  setări de alimentare pe `on`, în 342 ms, HDD-ul a apărut la SuperSpeed. Care dintre ele a fost decisivă nu se știe încă.
-- **De ce doarme:** kernelul activează intenționat economisirea pentru acest controler (`XHCI_DEFAULT_PM_RUNTIME_ALLOW`, `drivers/usb/host/xhci-pci.c`).
-- **De ce nu se trezește, ipoteză:** semnalul de trezire (PME) se pierde pe drum. Portul rădăcină `00:1c.4` arată un PME primit de la `07:00.0` și netratat (nu știm de când).
-  - Pe Mac-uri kernelul nu preia implicit controlul nativ PME (`negotiate_os_control()`, `drivers/acpi/pci_root.c`).
-  - Contorul ACPI al portului rădăcină (`gpe69`) e 0 de la pornire și dezactivat.
-  - Kernelul mai are o verificare periodică a PME (`pci_pme_list_scan()`, `drivers/pci/pci.c`), dar ea sare peste un dispozitiv a cărui punte doarme.
-    Puntea `05:02.0` a dormit aproape tot timpul de la pornire; starea ei exactă în momentul conectării nu a fost măsurată.
-- **Ce nu se potrivește încă:** pe 28 noiembrie (kernel 7.3.5) același HDD a apărut, dar la viteză USB 2, după `usb4-port1: Cannot enable. Maybe the USB cable is bad?`.
-  Poate fi și o problemă de cablu, adaptor sau port.
-- **Soluția de acum**, valabilă până la repornire (că ajunge singură nu e încă probat):
-  ```bash
-  echo on | sudo tee /sys/bus/pci/devices/0000:07:00.0/power/control
-  ```
-- **E soluția corectă?** Încă nu se știe. Ține controlerul treaz, deci ocolește problema.
+- **Ce se vedea:** un dispozitiv USB 3 conectat nu apărea deloc, nici în `lsusb`, nici în jurnalul kernelului.
+- **Cauza:** controlerul USB 3 din Thunderbolt (Alpine Ridge, `07:00.0`, 8086:15d4) doarme când nu e folosit. La conectare trimite
+  semnalul de trezire (PME) la portul rădăcină `00:1c.4`, dar acolo nu îl preia nimeni: pe Mac-uri kernelul nu pornește
+  serviciul PCIe PME (`negotiate_os_control()`, `drivers/acpi/pci_root.c`). Verificarea periodică a kernelului îl sare, pentru
+  că puntea de deasupra lui doarme și ea.
+- **Reparația:** commitul [`2d89ca89b01f`](https://git.kernel.org/linus/2d89ca89b01f), „ACPI: PCI: take native PME control on
+  Apple machines” (Francisco Beltrán Millalén), în mainline pentru 7.5. Pe 1 ianuarie nu e în 7.3.y, 7.4.y, 6.18.y, 6.12.y și
+  nici în kernelurile Debian.
+- **Până atunci:** `pcie_ports=native` în `/etc/default/grub`, care pornește același serviciu. Îl pune etapa 5a din
+  `macbook-debian-setup.sh`, cât timp e instalat un kernel mai vechi de 7.5.
 
-**De făcut**, cu un dispozitiv USB 3 fără date importante; fără `lspci` în timpul probelor, pentru că trezește puntea și schimbă rezultatul:
-- [ ] reproducerea cu toate setările pe `auto`, repetată, pe ambele porturi, cu USB 3 și USB 2; înaintea fiecărei conectări, PMEStatus și PMEPending
-  trebuie să fie stabil 0, altfel un semnal vechi poate fi luat drept unul nou;
-- [ ] trasarea în kernel: apare PME-ul, vine notificarea ACPI, ce face verificarea periodică;
-- [ ] izolarea: numai `07:00.0` pe `on`, numai `05:02.0`, numai `usb4`;
-- [ ] după trasare, `gpe69` activat de probă, fără repornire: se trezește controlerul? (poate afecta și alte dispozitive PCIe)
-- [ ] comparația cu un kernel mai vechi, ca să știm dacă e o regresie;
-- [ ] consumul, suspendarea și reluarea cu `on` față de `auto`, pe baterie și pe priză;
-- [ ] `pcie_ports=native` numai la urmă și numai dacă măsurătorile îl justifică: schimbă și alte servicii PCIe;
-- [ ] căutarea problemei în kernel (linux-usb, linux-pci, linux-acpi) și, dacă e nevoie, raport sau patch la proiectul de care ține cauza;
-- [ ] abia apoi decizia: reparație în kernel sau o regulă udev strict pentru `8086:15d4`, în `macbook-debian-setup.sh`.
+| A apărut singur | portul dinspre touchpad | portul dinspre ecran | total |
+|---|---|---|---|
+| fără parametru | 0 din 5 | 0 din 3 | 0 din 8 |
+| cu parametrul | 3 din 3 | 5 din 5 | 8 din 8 |
+| din nou fără el, după repornire | 0 din 3 | 0 din 3 | 0 din 6 |
+
+- În toate cele 14 conectări fără parametru semnalul a ajuns la portul rădăcină, iar stickul a apărut după trezirea controlerului.
+- După ce parametrul a devenit permanent, încă o conectare, în portul dinspre ecran: a apărut singur.
+- Un YubiKey (USB 2) apare singur, pe `00:14.0`, și cu parametrul, și fără el (câte o încercare).
+- La conectările USB 3 kernelul scrie `PME: Spurious native interrupt!`; nu a împiedicat niciuna dintre cele nouă detectări.
+- Parametrul pornește serviciul PME pe toate cele patru porturi rădăcină: SSD, Thunderbolt, Wi-Fi și cameră.
+- **Încercat e parametrul, nu commitul.** În lista serviciilor PCIe din jurnal, singura diferență pe acest laptop e `PME-` → `PME+`.
+
+**A doua problemă, separată:** în portul dinspre touchpad viteza ține de fața mufei. Fără parametru, cu scrisul de pe prelungire
+în sus, stickul a mers la USB 3 în 4 conectări din 5, iar una dintre cele cinci a căzut cu erori `-71`; cu scrisul în jos a mers
+numai la USB 2, în 4 din 4. În cele opt conectări care au ajuns la o viteză, ea a ținut de față, nu de starea controlerului
+(adormit sau treaz). **Cu parametrul, fețele nu au fost comparate pe acest port.** În portul
+dinspre ecran stickul merge la USB 3 pe ambele fețe. Suspectul e portul (murdărie, uzură sau contacte), nedovedit. Așa s-ar putea
+explica și eroarea din 28 noiembrie (`usb4-port1: Cannot enable. Maybe the USB cable is bad?`), pe același port.
+
+**De făcut:**
+- [x] verificarea finală cu parametrul permanent, după oprire completă (1 ianuarie, seara): stickul a apărut singur la USB 3, un
+  YubiKey (USB 2) pe `00:14.0`, fără erori USB;
+- [ ] după câteva zile de folosire: mesajele PME de pe celelalte porturi (`sudo journalctl -k -g 'PME:'`);
+- [ ] când toate kernelurile instalate au `2d89ca89b01f`: scos parametrul, `update-grub`, verificat că jurnalul arată `PME+` fără
+  el, repetată proba. Nu trebuie uitat: pe un kernel reparat trece peste ce hotărăște kernelul despre serviciile PCIe;
+- [ ] apoi, eventual, cererea către `stable@vger.kernel.org` pentru kernelurile mai vechi;
+- [ ] portul dinspre touchpad: proba cu alt adaptor USB 3.
+
+**Netestat:** dispozitive Thunderbolt (PCIe), HDD-ul de la care a pornit totul și consumul pe baterie. Suspendarea nu se testează: e
+blocată intenționat pe acest laptop.
 
 ### Driverul audio: [davidjo/snd_hda_macbookpro](https://github.com/davidjo/snd_hda_macbookpro)
 - **Deschis:**
