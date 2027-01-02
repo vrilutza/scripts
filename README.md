@@ -41,6 +41,12 @@ sudo reboot
 > [snd_hda_macbookpro PR #233](https://github.com/davidjo/snd_hda_macbookpro/pull/233); with it, the
 > driver builds for 6.12 and for 7.3.4 from trixie-backports. Details in [Tested on](#tested-on).
 
+> ⚠️ **forky, kernel 7.3.6 and later: the audio driver does not build either, so the setup stops at Stage 2.**
+> The kernel changed its headphone/microphone jack table and the driver's `master` has not followed yet: on
+> 2027-01-01 it failed to compile for the current forky kernel, 7.3.11. The fix is in the still open
+> [PR #238](https://github.com/davidjo/snd_hda_macbookpro/pull/238), which is what the MacBook runs now.
+> Until then, the USB 3 fix of Stage 5a can be [added by hand](#adding-the-parameter-by-hand).
+
 ## After reboot — quick stability check
 
 | What to test | How |
@@ -94,7 +100,7 @@ Quick live test: `sudo apt install cheese && cheese` — webcam preview should a
 > `sudo apt install guvcview && guvcview -d /dev/video0`.
 >
 > The fixes (the `pipewiresrc` changes !2935, !2941 and !2951) are in PipeWire `master`, not in the
-> stable releases checked on 2026-11-23: neither 1.6.9 (forky) nor 1.6.11 (sid) has them. The freeze
+> stable releases checked so far: 1.6.9, 1.6.11 and 1.6.12 (forky on 2027-01-01) do not have them. The freeze
 > has not been re-measured on those versions. Cause, the investigation, and the state of every patch:
 > [TODO.md, Starea pe componente](TODO.md#starea-pe-componente) and
 > [section 3](TODO.md#3--camera-facetime-hd--partajare-de-buffere-nesigură).
@@ -676,17 +682,18 @@ machine. The chronic desync remains a generic-firmware quirk, handled by the Sta
 
 ## Tested on
 
-**Debian forky, on the MacBook.** Currently `7.3.5+deb14-amd64`, with `7.2.15+deb14-amd64` kept
+**Debian forky, on the MacBook.** Currently (2027-01-01) `7.3.11+deb14-amd64`, with `7.3.9+deb14-amd64` kept
 installed as a fallback. DKMS modules, built for both:
-- `facetimehd/0.7.2-master-4e588ae9` (patjak `master` of 6 Nov 2026);
-- `snd_hda_macbookpro/0.1-1931615d72` (davidjo `master` of 14 Nov 2026, installed on 23 Nov by the
-  new Stage 2);
-- `v4l2loopback/0.15.4`.
+- `facetimehd/000340-g4159eef064` (patjak `master` of 20 Nov 2026);
+- `snd_hda_macbookpro/0.1-cdb49479dd`: not `master`, but the head of the open
+  [PR #238](https://github.com/davidjo/snd_hda_macbookpro/pull/238), installed by hand on 30 Nov 2026. `master`
+  (still `1931615d72`) fails to build for 7.3.6 and for 7.3.11. Until #238 is merged, re-running the setup on these kernels
+  stops at Stage 2.
 
-Re-checked on 2026-11-23, on 7.3.5: WiFi up, camera at `/dev/video0`, and audio measured: a 1 kHz
-tone played through the speakers reaches the internal microphone at −30.6 dBFS with the new driver,
-against −30.5 dBFS with the previous one. **The headphone jack was not tested** with the new audio
-driver.
+Checked with PR #238 on 2026-11-30, on 7.3.6: playback through the speakers and the internal microphone.
+Measured on 2026-11-23, on 7.3.5, with `master`: a 1 kHz tone played through the speakers reaches the internal
+microphone at −30.6 dBFS, against −30.5 dBFS with the driver before it. **The headphone jack was not tested**
+with either.
 
 **Debian trixie: build-tested only**, in clean chroots (mmdebstrap) with the headers of trixie's
 6.12 kernel and, from trixie-backports, 7.3.4. `facetimehd` builds for both. The audio driver from
@@ -704,7 +711,8 @@ driver does not install on trixie's own kernel.
 > without a camera. `sudo dkms install -m <module> -v <version> -k <kernel>` fills the gap.
 
 Nothing in this repo is pinned to a kernel version. Since May 2026 the machine has run kernels from
-`7.0.x` to `7.3.5`; the DKMS modules rebuild themselves on upgrade. The camera stack was re-verified
+`7.0.x` to `7.3.11`; the DKMS modules rebuild themselves on upgrade, as long as their source supports the new kernel
+(see the audio driver above). The camera stack was re-verified
 end to end after `7.1.3 → 7.1.6` (identical `v4l2-compliance` result, capture working from 320x240 to
 1296x736).
 

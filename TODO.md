@@ -1,6 +1,7 @@
 ## Starea pe componente
 
-> Verificată pe **23 noiembrie 2026**, prin API, între 12:56 și 18:25 EET. Datele sunt în
+> **„Pe MacBook, acum”**, secțiunea USB 3, PR-urile deschise la cameră și ce a intrat în PipeWire 1.6.12 sunt la zi pe
+> **1 ianuarie 2027**. Restul e verificat pe **23 noiembrie 2026**, prin API, între 12:56 și 18:25 EET. Datele sunt în
 > [`revizie-scripts-23nov/stare-componente/`](revizie-scripts-23nov/stare-componente/) și
 > [`pipewire-5363/rezultate/urmarire-pr-23nov/`](pipewire-5363/rezultate/urmarire-pr-23nov/).
 > **„În release”** e stabilit după titlul commitului în diferențele dintre tag-uri; un cherry-pick cu titlu schimbat
@@ -8,18 +9,18 @@
 > sunt arhivă.
 
 ### Pe MacBook, acum
-- **Debian forky**, kernel `7.3.5+deb14-amd64`, cu `7.2.15+deb14-amd64` drept rezervă.
-- **Audio:** DKMS `snd_hda_macbookpro/0.1-1931615d72` (davidjo `master` din 14 nov), din 23 nov, pe ambele kerneluri.
-- **Camera:** DKMS `facetimehd/0.7.2-master-4e588ae9` și firmware 5.60.0.
-  - `facetimehd/0.7.2` (tag 54fb8f25) e **rezerva păstrată intenționat**: doar înregistrată, nereconstruită pe 7.2.15. Decizie
-    amânată pe 16 nov.
-  - O re-rulare a etapei 4 din setup ar lăsa rezerva neatinsă: o versiune doar înregistrată, care nu e activă pe niciun
-    kernel, e doar listată (bancul `revizie-scripts-23nov/banc-etapa2/`, scenariul F1). Ar înlocui însă
-    `0.7.2-master-4e588ae9` cu `master`-ul curent al lui patjak.
-- **PipeWire:** 1.6.9-2 (forky).
+- **Debian forky**, kernel `7.3.11+deb14-amd64`, cu `7.3.9+deb14-amd64` drept rezervă.
+- **Audio:** DKMS `snd_hda_macbookpro/0.1-cdb49479dd`, din 30 nov, pe ambele kerneluri. Nu e `master`, ci capul PR-ului
+  deschis [#238](https://github.com/davidjo/snd_hda_macbookpro/pull/238): `master` (tot `1931615d72`, din 14 nov) nu se
+  compilează de la 7.3.6 în sus (încercat pe 7.3.6 și 7.3.11), pentru că în kernel s-a schimbat tabelul mufelor.
+  - **Urmarea pentru setup:** etapa 2 ia `master` și se oprește dacă nu se compilează, deci pe un forky la zi nu trece de ea până
+    intră #238. E dedus din cod și din compilarea separată; setup-ul întreg nu a fost rulat.
+- **Camera:** DKMS `facetimehd/000340-g4159eef064` (patjak `master` din 20 nov), pe ambele kerneluri, și firmware 5.60.0.
+- **PipeWire:** 1.6.12-1+b2, **WirePlumber:** 0.5.21-1 (forky).
+- **USB 3 pe porturile USB-C:** `pcie_ports=native` în GRUB, până la Linux 7.5 (secțiunea următoare).
 - **De testat:**
-  - audio: jack-ul, microfonul headset-ului, un boot complet cu modulul nou, rularea pe 7.2.15;
-  - camera: înghețarea din Snapshot pe 1.6.9, nemăsurată din nou.
+  - audio: jack-ul și microfonul headset-ului;
+  - camera: înghețarea din Snapshot pe 1.6.12, nemăsurată din nou.
 
 ### USB 3 pe MacBook: dispozitivul conectat nu apare — **cauza găsită, reparat în Linux 7.5**
 > Găsit pe 24 decembrie 2026, investigat pe **1 ianuarie 2027**. MacBookPro14,1, kernel `7.3.11+deb14-amd64`, un stick USB 3
@@ -75,7 +76,9 @@ blocată intenționat pe acest laptop.
   - [#233](https://github.com/davidjo/snd_hda_macbookpro/pull/233), al lui dmcken: `dkms.conf` alege numele și locul modulului
     după kernel. Fără el, pe trixie (6.12) build-ul DKMS pică, inclusiv cu un kernel 7.3.4 din backports alături. Cu el,
     compilează pe ambele (testat în chroot, `revizie-scripts-23nov/trixie/`). Comentariul nostru de sprijin e postat pe 24 nov
-    ([#233](https://github.com/davidjo/snd_hda_macbookpro/pull/233#issuecomment-7126078342)).
+    ([#233](https://github.com/davidjo/snd_hda_macbookpro/pull/233#issuecomment-7126078342));
+  - [#238](https://github.com/davidjo/snd_hda_macbookpro/pull/238), al lui giskarda: compilarea de la 7.3.6 în sus (1 ianuarie
+    2027). E versiunea instalată acum.
 - **Închis:** [#187](https://github.com/davidjo/snd_hda_macbookpro/issues/187), închis de Viorel pe 6 oct.
 - **Corectat pe 23 nov, precizat pe 24 nov:** afirmația „kernel.org dă 404 pentru seriile EOL”, pe
   [#187](https://github.com/davidjo/snd_hda_macbookpro/issues/187#issuecomment-7105924092) și
@@ -111,9 +114,12 @@ restul sunt doar în `master` (verificat cu compare față de tag).
 | [#353](https://github.com/patjak/facetimehd/pull/353) | curățarea după un `start_streaming()` eșuat | 5 oct |
 | [#354](https://github.com/patjak/facetimehd/pull/354) | declararea fișierelor de calibrare, pentru initramfs | 29 sep |
 
-**Deschise:**
+**PR-urile noastre deschise:**
 - [#360](https://github.com/patjak/facetimehd/pull/360): ENUM_FRAMEINTERVALS listează ratele acceptate de S_PARM;
-- [#356](https://github.com/patjak/facetimehd/pull/356), Draft: aruncă primele două cadre în loc să blocheze STREAMON.
+- [#356](https://github.com/patjak/facetimehd/pull/356), Draft: aruncă primele două cadre în loc să blocheze STREAMON;
+- [#374](https://github.com/patjak/facetimehd/pull/374): verifică dacă lipsește obiectul întors de CMPE;
+- [#375](https://github.com/patjak/facetimehd/pull/375): formular pentru problemele camerei și un colector de diagnostic;
+- [#379](https://github.com/patjak/facetimehd/pull/379): marchează bufferele ca puse în coadă înainte de a le trimite la pornire.
 
 **Issue-uri deschise ale noastre sau cu răspunsul nostru:** [#361](https://github.com/patjak/facetimehd/issues/361)
 (versiunea din `dkms.conf`), [#369](https://github.com/patjak/facetimehd/issues/369) (raportorul confirmă că merge),
@@ -129,8 +135,8 @@ restul sunt doar în `master` (verificat cu compare față de tag).
 - `make` instalează implicit 5.60.0.
 
 ### PipeWire ([pipewire/pipewire](https://gitlab.freedesktop.org/pipewire/pipewire))
-**Bilanț:** 26 de MR-uri integrate, 0 deschise, 3 închise fără integrare. Ultimul release stabil e **1.6.11** (29 oct);
-forky are 1.6.9, sid 1.6.11.
+**Bilanț:** 26 de MR-uri integrate, 0 deschise, 3 închise fără integrare. Ultimul release stabil e **1.6.12** (26 nov);
+forky are 1.6.12 (1 ianuarie 2027).
 
 **În release:**
 - [!2950](https://gitlab.freedesktop.org/pipewire/pipewire/-/merge_requests/2950), din 1.6.9: v4l2 oferă dimensiunea de cadru
@@ -145,7 +151,7 @@ forky are 1.6.9, sid 1.6.11.
 - [!3079](https://gitlab.freedesktop.org/pipewire/pipewire/-/merge_requests/3079), din 1.6.11: tipurile argumentelor
   `SPA_POD_Long` și tipul câmpului `props.volume`.
 
-**În ramura 1.6, încă nelansate:**
+**Din 1.6.12** (verificat după titlurile commiturilor dintre 1.6.11 și 1.6.12):
 - [!2934](https://gitlab.freedesktop.org/pipewire/pipewire/-/merge_requests/2934): v4l2 nu mai citește dincolo de bufferele
   primite;
 - [!2954](https://gitlab.freedesktop.org/pipewire/pipewire/-/merge_requests/2954): un singur control care nu se poate citi nu
@@ -193,7 +199,7 @@ forky are 1.6.9, sid 1.6.11.
   `f2ce6ab0a` + `c04bf4fd8`.
 
 **De făcut / de testat:**
-- înghețarea Snapshot pe 1.6.9 și 1.6.11, nemăsurată din nou. De ce mai multe buffere doar amână blocarea:
+- înghețarea Snapshot pe 1.6.9, 1.6.11 și 1.6.12, nemăsurată din nou. De ce mai multe buffere doar amână blocarea:
   [3.1](#31-cauza-rădăcină-așa-cum-e-ea);
 - patch-uri locale rămase: P08 (decizii deschise), P04/P10 (cu Wim), P05, P11. Rebazarea pe master e neverificată;
 - [!3117](https://gitlab.freedesktop.org/pipewire/pipewire/-/merge_requests/3117) (Cryolitia) atinge `bf3951eb0` (!2935): de
