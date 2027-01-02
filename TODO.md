@@ -1,9 +1,9 @@
 ## Starea pe componente
 
-> **„Pe MacBook, acum”**, secțiunea USB 3, PR-urile deschise la cameră și ce a intrat în PipeWire 1.6.12 sunt la zi pe
-> **1 ianuarie 2027**. Restul e verificat pe **23 noiembrie 2026**, prin API, între 12:56 și 18:25 EET. Datele sunt în
-> [`revizie-scripts-23nov/stare-componente/`](revizie-scripts-23nov/stare-componente/) și
-> [`pipewire-5363/rezultate/urmarire-pr-23nov/`](pipewire-5363/rezultate/urmarire-pr-23nov/).
+> **Starea trimiterilor upstream** e verificată pe **2 ianuarie 2027**, prin API, dimineața; pe scurt,
+> [mai jos](#stare-upstream-verificată--2-ianuarie-2027-0700-eet). **„Pe MacBook, acum”** și secțiunea USB 3 sunt la zi pe
+> **1 ianuarie 2027**. Verificarea dinainte e din 23 noiembrie 2026, cu datele în
+> [`revizie-scripts-23nov/stare-componente/`](revizie-scripts-23nov/stare-componente/).
 > **„În release”** e stabilit după titlul commitului în diferențele dintre tag-uri; un cherry-pick cu titlu schimbat
 > n-ar fi prins. Mai jos de secțiunea asta e jurnalul datat; tablourile din [0.1](#01-rapoarte-trimise-upstream--tablou)
 > sunt arhivă.
@@ -71,14 +71,15 @@ blocată intenționat pe acest laptop.
 
 ### Driverul audio: [davidjo/snd_hda_macbookpro](https://github.com/davidjo/snd_hda_macbookpro)
 - **Deschis:**
-  - [#189](https://github.com/davidjo/snd_hda_macbookpro/pull/189), al nostru, din 14 iun, `mergeable`: scriptul folosește
-    întâi sursa locală `linux-source-<X.Y>`, nu descărcarea de pe kernel.org;
+  - [#189](https://github.com/davidjo/snd_hda_macbookpro/pull/189), al nostru, din 14 iun, `mergeable`, fără răspuns de la
+    davidjo: scriptul folosește întâi sursa locală `linux-source-<X.Y>`, nu descărcarea de pe kernel.org;
   - [#233](https://github.com/davidjo/snd_hda_macbookpro/pull/233), al lui dmcken: `dkms.conf` alege numele și locul modulului
     după kernel. Fără el, pe trixie (6.12) build-ul DKMS pică, inclusiv cu un kernel 7.3.4 din backports alături. Cu el,
     compilează pe ambele (testat în chroot, `revizie-scripts-23nov/trixie/`). Comentariul nostru de sprijin e postat pe 24 nov
     ([#233](https://github.com/davidjo/snd_hda_macbookpro/pull/233#issuecomment-7126078342));
-  - [#238](https://github.com/davidjo/snd_hda_macbookpro/pull/238), al lui giskarda: compilarea de la 7.3.6 în sus (1 ianuarie
-    2027). E versiunea instalată acum.
+  - [#238](https://github.com/davidjo/snd_hda_macbookpro/pull/238), al lui giskarda: compilarea de la 7.3.6 în sus. E
+    versiunea instalată acum. Întrebarea noastră din 30 nov, de ce nu e acceptat, n-are răspuns de la davidjo; mai mulți
+    utilizatori au confirmat de atunci că merge.
 - **Închis:** [#187](https://github.com/davidjo/snd_hda_macbookpro/issues/187), închis de Viorel pe 6 oct.
 - **Corectat pe 23 nov, precizat pe 24 nov:** afirmația „kernel.org dă 404 pentru seriile EOL”, pe
   [#187](https://github.com/davidjo/snd_hda_macbookpro/issues/187#issuecomment-7105924092) și
@@ -96,9 +97,9 @@ restul sunt doar în `master` (verificat cu compare față de tag).
 | [#328](https://github.com/patjak/facetimehd/pull/328) | un `break` lipsă și numărul de buffere fixat în cod | 25 aug |
 | [#329](https://github.com/patjak/facetimehd/pull/329) | controalele setate înainte de STREAMON se aplică | 4 sep |
 | [#330](https://github.com/patjak/facetimehd/pull/330) | `y1` în comanda de crop | 25 aug |
-| [#331](https://github.com/patjak/facetimehd/pull/331) | ENUM_FRAMESIZES raportează dimensiunile acceptate; Chromium și libwebrtc nu suportă intervalul, de unde #364 (alt autor, 20 nov) | 5 oct |
+| [#331](https://github.com/patjak/facetimehd/pull/331) | ENUM_FRAMESIZES raportează dimensiunile acceptate; Chromium și libwebrtc nu suportau intervalul. Anularea propusă pe 4 nov nu s-a făcut: #364 (alt autor, 20 nov) adaugă dimensiunea nativă, iar codul a rămas | 5 oct |
 | [#332](https://github.com/patjak/facetimehd/pull/332) | un timeout de firmware nu mai omoară camera până la reîncărcarea modulului | 4 sep |
-| [#333](https://github.com/patjak/facetimehd/pull/333) | refuzul USERPTR care pierdea offsetul | 5 sep |
+| [#333](https://github.com/patjak/facetimehd/pull/333) | refuzul USERPTR care pierdea offsetul; **înlocuit pe 14 oct de [#355](https://github.com/patjak/facetimehd/pull/355)** (pschatzmann), pentru că strica PipeWire 1.0.5 din Ubuntu 24.04 | 5 sep |
 | [#334](https://github.com/patjak/facetimehd/pull/334) | așteptarea AE: 200 ms în loc de o secundă | 26 sep |
 | [#338](https://github.com/patjak/facetimehd/pull/338) | crop centrat, cu aspectul ieșirii | 26 sep |
 | [#340](https://github.com/patjak/facetimehd/pull/340) | așteptarea blocării PLL S2 și propagarea erorilor de inițializare | 25 sep |
@@ -114,7 +115,7 @@ restul sunt doar în `master` (verificat cu compare față de tag).
 | [#353](https://github.com/patjak/facetimehd/pull/353) | curățarea după un `start_streaming()` eșuat | 5 oct |
 | [#354](https://github.com/patjak/facetimehd/pull/354) | declararea fișierelor de calibrare, pentru initramfs | 29 sep |
 
-**PR-urile noastre deschise:**
+**PR-urile noastre deschise**, toate fără răspuns de la patjak (ultima lui integrare e din 20 nov):
 - [#360](https://github.com/patjak/facetimehd/pull/360): ENUM_FRAMEINTERVALS listează ratele acceptate de S_PARM;
 - [#356](https://github.com/patjak/facetimehd/pull/356), Draft: aruncă primele două cadre în loc să blocheze STREAMON;
 - [#374](https://github.com/patjak/facetimehd/pull/374): verifică dacă lipsește obiectul întors de CMPE;
@@ -122,9 +123,19 @@ restul sunt doar în `master` (verificat cu compare față de tag).
 - [#379](https://github.com/patjak/facetimehd/pull/379): marchează bufferele ca puse în coadă înainte de a le trimite la pornire.
 
 **Issue-uri deschise ale noastre sau cu răspunsul nostru:** [#361](https://github.com/patjak/facetimehd/issues/361)
-(versiunea din `dkms.conf`), [#369](https://github.com/patjak/facetimehd/issues/369) (raportorul confirmă că merge),
-[#370](https://github.com/patjak/facetimehd/issues/370), [#253](https://github.com/patjak/facetimehd/issues/253),
-[#299](https://github.com/patjak/facetimehd/issues/299).
+(versiunea din `dkms.conf`, tot 0.7.0.1 în `master`), [#298](https://github.com/patjak/facetimehd/issues/298),
+[#326](https://github.com/patjak/facetimehd/issues/326), [#370](https://github.com/patjak/facetimehd/issues/370) și
+[#373](https://github.com/patjak/facetimehd/issues/373) (așteptăm răspunsul raportorilor),
+[#253](https://github.com/patjak/facetimehd/issues/253), [#299](https://github.com/patjak/facetimehd/issues/299).
+[#369](https://github.com/patjak/facetimehd/issues/369) s-a închis pe 24 nov.
+
+**PR-uri ale altora, unde am făcut recenzie:**
+- [#371](https://github.com/patjak/facetimehd/pull/371) (jonathanmaxberman, până la 16 buffere): autorul a răspuns pe 30
+  dec la cele patru întrebări și a pus un program de test; **așteaptă răspunsul nostru**;
+- [#372](https://github.com/patjak/facetimehd/pull/372) (jonathanmaxberman, oprirea camerei când nu e folosită): a răspuns la
+  recenzie pe 15 dec; versiunea nouă, rebazată peste #378, a fost testată de ludohirst pe 1 ianuarie;
+- [#357](https://github.com/patjak/facetimehd/pull/357) (jerrinot, expunere manuală): retestat de noi pe 5 dec; patjak a cerut
+  refacerea istoricului de commituri.
 
 **Firmware ([patjak/facetimehd-firmware](https://github.com/patjak/facetimehd-firmware)):**
 - integrate pe 6 nov:
@@ -136,7 +147,9 @@ restul sunt doar în `master` (verificat cu compare față de tag).
 
 ### PipeWire ([pipewire/pipewire](https://gitlab.freedesktop.org/pipewire/pipewire))
 **Bilanț:** 26 de MR-uri integrate, 0 deschise, 3 închise fără integrare. Ultimul release stabil e **1.6.12** (26 nov);
-forky are 1.6.12 (1 ianuarie 2027).
+forky are 1.6.12. Ciclul 1.7 era anunțat de Wim pentru decembrie
+([#5611](https://gitlab.freedesktop.org/pipewire/pipewire/-/issues/5611)); pe 2 ianuarie nu există încă o versiune 1.7.
+Niciun commit de-al nostru nu a fost anulat în master.
 
 **În release:**
 - [!2950](https://gitlab.freedesktop.org/pipewire/pipewire/-/merge_requests/2950), din 1.6.9: v4l2 oferă dimensiunea de cadru
@@ -180,10 +193,13 @@ forky are 1.6.12 (1 ianuarie 2027).
   - nu repornește fluxul când caps-urile încă se potrivesc;
 - [!2985](https://gitlab.freedesktop.org/pipewire/pipewire/-/merge_requests/2985): pe legăturile de captură decide numărul de
   buffere al consumatorului;
-- [!2998](https://gitlab.freedesktop.org/pipewire/pipewire/-/merge_requests/2998): v4l2 enumeră formatele, apoi filtrează;
+- [!2998](https://gitlab.freedesktop.org/pipewire/pipewire/-/merge_requests/2998): v4l2 enumeră formatele, apoi filtrează.
+  Pe 6 oct Wim a semnalat că pornirea camerei lui a urcat de la sub o secundă la 5; a rezolvat-o pe 7 oct, cu citirea din
+  cache (`20e81171b`);
 - [!3044](https://gitlab.freedesktop.org/pipewire/pipewire/-/merge_requests/3044) și
   [!3045](https://gitlab.freedesktop.org/pipewire/pipewire/-/merge_requests/3045): impl-port cade pe nod când cache-ul de
-  parametri nu poate răspunde (repară #5517), plus comentariul de documentație;
+  parametri nu poate răspunde (repară #5517), plus comentariul de documentație. În aceeași zi Wim a scos citirea directă din
+  nod (`f386ad2c8`) și a păstrat restul;
 - [!3185](https://gitlab.freedesktop.org/pipewire/pipewire/-/merge_requests/3185),
   [!3189](https://gitlab.freedesktop.org/pipewire/pipewire/-/merge_requests/3189): bufferele de ieșire reciclate se întorc la
   producător, în `stream` (P02) și în `filter`;
@@ -209,6 +225,11 @@ forky are 1.6.12 (1 ianuarie 2027).
 - **În release:** [!934](https://gitlab.freedesktop.org/pipewire/wireplumber/-/merge_requests/934): spa-device rulează
   teardown-ul pe contextul clientului care îl deține. Integrat în master pe 22 oct; același commit e în **0.5.19**, așa că
   backport-ul nostru [!936](https://gitlab.freedesktop.org/pipewire/wireplumber/-/merge_requests/936) a fost închis.
+- **În release, din 0.5.20** (integrate pe 25 nov, aduse în 0.5 de Julian):
+  - [!963](https://gitlab.freedesktop.org/pipewire/wireplumber/-/merge_requests/963): object anulează feature-urile la o
+    activare eșuată sau anulată;
+  - [!971](https://gitlab.freedesktop.org/pipewire/wireplumber/-/merge_requests/971): global-proxy păstrează globalul din
+    registru când proxy-ul e distrus.
 - **Doar în master:**
   - [!964](https://gitlab.freedesktop.org/pipewire/wireplumber/-/merge_requests/964): stream-link refă legătura după
     înlocuirea externă a portului (23 nov);
@@ -216,8 +237,7 @@ forky are 1.6.12 (1 ianuarie 2027).
     mutare explicite (23 nov);
   - `74e49995` (2 nov, prin [!895](https://gitlab.freedesktop.org/pipewire/wireplumber/-/merge_requests/895) al lui Julian):
     activează fluxurile video fără EnumFormat.
-- **Deschis:** [!963](https://gitlab.freedesktop.org/pipewire/wireplumber/-/merge_requests/963): object anulează
-  feature-urile la o activare anulată.
+- **Bilanț:** 5 MR-uri integrate, 0 deschise, 1 închis (!936).
 - **De făcut:** B2 pe 0.5 cere o variantă separată, dacă se dorește.
 
 ### Browsere
@@ -226,20 +246,72 @@ forky are 1.6.12 (1 ianuarie 2027).
     [511140](https://webrtc-review.googlesource.com/c/src/+/511140), [511141](https://webrtc-review.googlesource.com/c/src/+/511141),
     [511160](https://webrtc-review.googlesource.com/c/src/+/511160); în Chrome M159, stable pe 8 dec (verificat după
     pozițiile commit-urilor, 20 nov);
-  - [518261](https://webrtc-review.googlesource.com/c/src/+/518261), 0001, integrat pe 23 nov (main@{#49360});
+  - [518261](https://webrtc-review.googlesource.com/c/src/+/518261), 0001, integrat pe 23 nov (main@{#49360}), și
+    [518440](https://webrtc-review.googlesource.com/c/src/+/518440), 0002, integrat pe 26 nov (`8b18c719ae`): ratele de
+    cadre din intervale. Ambele sunt în ramura Chrome M160, stable programat pe 5 ianuarie 2027;
   - [517620](https://webrtc-review.googlesource.com/c/src/+/517620), al lui Jan Grulich, integrat pe 23 nov.
-- **În review:** [518440](https://webrtc-review.googlesource.com/c/src/+/518440), PS3 urcat pe 23 nov, după recenzia lui Jan:
-  `RoundedUpRate()` comun, `GetPipeWireEnumFrameRate()`. Răspunsul lui Viorel e postat, iar comentariul rezolvat. Așteaptă
-  Code-Review de la Ilya și Jan.
+- **În review:** nimic.
   - De testat: proba Chromium (exact 30 pe 15–60, 90 pe 30–120) și captura cu WirePlumber 0.5/master.
-- **Firefox:** [bug 2085509](https://bugzilla.mozilla.org/show_bug.cgi?id=2085509), FIXED în Firefox 163: D343945 integrat.
-  D343942 și D343946 sunt Accepted, neintegrate (12:56).
+- **Firefox:** [bug 2085509](https://bugzilla.mozilla.org/show_bug.cgi?id=2085509), FIXED în Firefox 163, programat
+  pe 12 ianuarie 2027. Are toate cele trei corecturi (511140, 511141, 511160): prima prin D343945, toate prin actualizarea
+  libwebrtc din 23 nov. 518261, 518440 și 517620 sunt în Firefox 164, programat pe 26 ianuarie.
 
 ### Kernel și Debian
-- **x86/KMSAN v2** (4 patch-uri, 1 nov): Acked-by de la Hildenbrand și Rapoport pe 3/4. Niciun răspuns x86/KMSAN; nu e în
-  mainline sau linux-next (12:56).
-- **Debian dkms:** [!8](https://salsa.debian.org/debian/dkms/-/merge_requests/8), 3.4.4, deschis (ultima actualizare 8 nov).
-  [#1076269](https://bugs.debian.org/1076269) și [#1035707](https://bugs.debian.org/1035707) sunt neschimbate (12:56).
+- **x86/KMSAN v2** (4 patch-uri, 1 nov): Acked-by de la Hildenbrand și Rapoport pe 3/4, ambele din 1 nov. De atunci
+  niciun mesaj în arhiva LKML; nu e în mainline sau linux-next.
+- **Debian dkms:** [!8](https://salsa.debian.org/debian/dkms/-/merge_requests/8), adus la **3.5.3** pe 1 ianuarie, `mergeable`,
+  fără răspuns de la maintaineri; raportul însoțitor e [#1156409](https://bugs.debian.org/1156409). Debian are tot 3.2.2-1.
+  Fără răspuns nou: [#1076269](https://bugs.debian.org/1076269), [#1035707](https://bugs.debian.org/1035707),
+  [#1136992](https://bugs.debian.org/1136992) și [#1152948](https://bugs.debian.org/1152948).
+- **Debian git-buildpackage:** [!112](https://salsa.debian.org/agx/git-buildpackage/-/merge_requests/112): șterge numai
+  directorul de export creat de rularea curentă ([#1156414](https://bugs.debian.org/1156414)). Deschis, fără răspuns.
+
+### dkms ([dkms-project/dkms](https://github.com/dkms-project/dkms))
+- **În release, din 3.5.3** (29 dec): [#632](https://github.com/dkms-project/dkms/pull/632): spune cum se înscrie certificatul
+  când Secure Boot îl cere.
+- **Doar în `main`**, pentru 3.6:
+  - [#630](https://github.com/dkms-project/dkms/pull/630): avertismentul despre `CLEAN` apare și la `CLEAN="true"`;
+  - [#633](https://github.com/dkms-project/dkms/pull/633): refuză numele și versiunile care nu pot fi folosite ca director.
+- **Deschise**, trimise pe 1 ianuarie, testele trec, fără comentarii:
+  - [#636](https://github.com/dkms-project/dkms/pull/636): ține evidența modulelor instalate și le dezinstalează numai pe acelea;
+  - [#637](https://github.com/dkms-project/dkms/pull/637): pune la adăpost modulele care aparțin unui pachet .deb;
+  - [#638](https://github.com/dkms-project/dkms/pull/638): merge din nou fără `/proc`;
+  - [#639](https://github.com/dkms-project/dkms/pull/639): `add --force` nu mai șterge sursa primită.
+- **Închise fără integrare:** [#627](https://github.com/dkms-project/dkms/pull/627), înlocuit de #630, și
+  [#631](https://github.com/dkms-project/dkms/pull/631), înlocuit de
+  [#635](https://github.com/dkms-project/dkms/pull/635) al lui scaronni.
+
+---
+
+## Stare upstream verificată — 2 ianuarie 2027, 07:00 EET
+
+Citire live, numai GET, începută la 06:49. Detaliile sunt în secțiunile de mai sus.
+
+**Bilanț:** 62 de contribuții integrate (PipeWire 26, WirePlumber 5, facetimehd 20, facetimehd-firmware 2, dkms 3, WebRTC 5,
+Chromium 1), 12 deschise plus seria KMSAN, 7 închise fără integrare.
+
+**Ce s-a mișcat de la 23 noiembrie:**
+- [x] **WirePlumber !963 și !971** integrate pe 25 nov și incluse în 0.5.20.
+- [x] **WebRTC 518440** integrat pe 26 nov, în Chrome M160.
+- [x] **Firefox 163** are toate cele trei corecturi pentru camera prin PipeWire.
+- [x] **dkms:** #630, #632 și #633 integrate; #636–#639 deschise.
+- [x] **facetimehd #369** închis; #374, #375 și #379 trimise.
+
+**Integrate, apoi schimbate.** Niciuna nu a fost anulată cu un „Revert” în `master`:
+- facetimehd #333: refuzul bufferelor nealiniate și oprirea USERPTR, înlocuite prin #355;
+- facetimehd #331: anularea s-a discutat, dar nu s-a făcut; #364 l-a completat;
+- PipeWire !3044: Wim a scos citirea directă din nod și a păstrat restul.
+
+Revertul legat de PipeWire #5611 (WirePlumber !967, anulat prin !974 pe 30 nov) e al modificării lui Julian, nu al
+uneia de-a noastre.
+
+**Deschise:**
+- [ ] facetimehd #371: răspunsul către jonathanmaxberman și rularea programului lui de test.
+- [ ] facetimehd #372: recitirea versiunii noi, opțional.
+- [ ] Așteaptă recenzie: dkms #636–#639, facetimehd #360, #374, #375, #379 și #356 (Draft), snd_hda_macbookpro #189, Debian
+  dkms !8, git-buildpackage !112, seria KMSAN v2.
+- [ ] Fără răspuns: PipeWire #5481, facetimehd #361.
+- [ ] PipeWire !3117 (Cryolitia): deschis, fără comentarii; de citit de Viorel.
 
 ---
 
